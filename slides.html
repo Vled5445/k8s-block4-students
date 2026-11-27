@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Kubernetes. Блок 4 — Хранение данных</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1e1e2e; color: #e6e6f0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  .slide {
+    display: none; height: 100vh; padding: 4vh 6vw;
+    flex-direction: column; justify-content: center;
+  }
+  .slide.active { display: flex; }
+  h1 { font-size: 2.9rem; color: #89b4fa; margin-bottom: 1.6rem; }
+  h2 { font-size: 1.85rem; color: #89b4fa; margin-bottom: 1.1rem; }
+  p, li { font-size: 1.22rem; line-height: 1.48; }
+  ul { padding-left: 2rem; margin: 0.6rem 0; }
+  li { margin-bottom: 0.35rem; }
+  code, .code {
+    font-family: "SF Mono", Menlo, monospace;
+    background: #313244; color: #a6e3a1;
+    padding: 0.1em 0.4em; border-radius: 6px; font-size: 0.85em;
+  }
+  pre {
+    font-family: "SF Mono", Menlo, monospace;
+    background: #11111b; color: #a6e3a1; font-size: 0.98rem;
+    padding: 0.9rem 1.2rem; border-radius: 10px; margin: 0.7rem 0;
+    overflow-x: auto; line-height: 1.4;
+  }
+  pre .c { color: #6c7086; }
+  pre .k { color: #cba6f7; }
+  .hl { color: #f9e2af; font-weight: 600; }
+  .bad { color: #f38ba8; }
+  .ok { color: #a6e3a1; }
+  .note { color: #a6adc8; font-size: 1rem; margin-top: 0.9rem; }
+  table { border-collapse: collapse; margin: 0.7rem 0; }
+  th, td { border: 1px solid #45475a; padding: 0.4rem 0.9rem; font-size: 1rem; text-align: left; }
+  th { background: #313244; color: #89b4fa; }
+
+  /* ----- схемы ----- */
+  .flow { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0; flex-wrap: wrap; }
+  .box {
+    background: #313244; border: 2px solid #89b4fa; border-radius: 10px;
+    padding: 0.6rem 1rem; font-size: 1.02rem; text-align: center; line-height: 1.3;
+  }
+  .box small { font-size: 0.82rem; color: #a6adc8; }
+  .box.green { border-color: #a6e3a1; }
+  .box.yellow { border-color: #f9e2af; }
+  .box.red { border-color: #f38ba8; }
+  .box.purple { border-color: #cba6f7; }
+  .arrow { color: #89b4fa; font-size: 1.5rem; }
+  .cluster {
+    border: 2px dashed #585b70; border-radius: 14px;
+    padding: 0.8rem 1.2rem; margin: 0.7rem 0; position: relative;
+  }
+  .cluster::before {
+    content: "кластер"; position: absolute; top: -0.8rem; left: 1rem;
+    background: #1e1e2e; padding: 0 0.5rem; color: #a6adc8; font-size: 0.9rem;
+  }
+  #counter { position: fixed; bottom: 2vh; right: 3vw; color: #6c7086; font-size: 1rem; }
+  #hint { position: fixed; bottom: 2vh; left: 3vw; color: #45475a; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+
+<section class="slide">
+  <h1>Kubernetes. Блок 4</h1>
+  <p>Хранение данных: Volumes, PV/PVC, StorageClass, StatefulSet</p>
+  <p class="note">Предусловие: блоки 1–3 (Deployment, пробы, resources)</p>
+</section>
+
+<section class="slide">
+  <h2>Мост из блоков 1–3</h2>
+  <p>Наше приложение уже надёжно:</p>
+  <div class="flow">
+    <div class="box">пробы<br><small>лечит себя</small></div>
+    <div class="box">resources<br><small>не душит соседей</small></div>
+    <div class="box">HPA<br><small>масштабируется</small></div>
+  </div>
+  <p>Но одно свойство мы обходили стороной:</p>
+  <ul>
+    <li>под — <span class="hl">одноразовый</span></li>
+    <li>всё, что он записал на диск, <span class="bad">умирает вместе с ним</span></li>
+  </ul>
+  <p class="note">А данные — главное, что есть у приложения. Сегодня учимся их сохранять.</p>
+</section>
+
+<section class="slide">
+  <h2>Проблема: файловая система контейнера эфемерна</h2>
+  <pre>$ curl "http://calc-app/calc?op=mul&a=6&b=7"   <span class="c"># записали в историю</span>
+$ kubectl delete pod calc-app-xxx                 <span class="c"># под пересоздали</span>
+$ curl http://calc-app/history
+{"count": 0}                                      <span class="c"># истории нет</span></pre>
+  <p>Под пересоздаётся постоянно: обновление образа, сбой, перенос
+  на другой узел, масштабирование. Каждый раз — чистый диск.</p>
+</section>
+
+<section class="slide">
+  <h2>Volume: том, примонтированный в под</h2>
+  <pre><span class="k">spec:</span>
+  <span class="k">containers:</span>
+  - <span class="k">name:</span> app
+    <span class="k">volumeMounts:</span>
+    - <span class="k">name:</span> data          <span class="c"># имя тома</span>
+      <span class="k">mountPath:</span> /data    <span class="c"># куда в контейнере</span>
+  <span class="k">volumes:</span>
+  - <span class="k">name:</span> data
+    <span class="k">emptyDir:</span> {}           <span class="c"># тип тома</span></pre>
+  <p class="note">Два приёма всегда вместе: <code>volumes</code> (под) + <code>volumeMounts</code> (контейнер).</p>
+</section>
+
+<section class="slide">
+  <h2>Типы томов: границы жизни</h2>
+  <table>
+    <tr><th>Тип</th><th>Живёт</th><th>Рестарт контейнера</th><th>Удаление пода</th></tr>
+    <tr><td>нет тома</td><td>слой контейнера</td><td class="bad">данных нет</td><td class="bad">данных нет</td></tr>
+    <tr><td><span class="hl">emptyDir</span></td><td>пока жив под</td><td class="ok">переживает</td><td class="bad">данных нет</td></tr>
+    <tr><td><span class="hl">hostPath</span></td><td>каталог на узле</td><td class="ok">переживает</td><td class="ok">переживает*</td></tr>
+  </table>
+  <p class="note">* hostPath: только если новый под попал на ТОТ ЖЕ узел. В многоузловом кластере — ловушка.</p>
+</section>
+
+<section class="slide">
+  <h2>hostPath: данные остались дома</h2>
+  <div class="cluster">
+    <div class="flow">
+      <div class="box">узел 1<br><small>/mnt/data ← тут файл</small></div>
+      <div class="box">узел 2</div>
+      <div class="box red">узел 3<br><small>новый под встал сюда → /data пуст</small></div>
+    </div>
+  </div>
+  <ul>
+    <li>данные привязаны к <span class="hl">конкретной машине</span>, а не к поду</li>
+    <li>+ лазейка в файловую систему узла (безопасность)</li>
+    <li>для приложений в бою — нет; для системных агентов — да</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Практика 1: volumes</h2>
+  <ul>
+    <li>01 — данные умирают с подом (без тома)</li>
+    <li>02 — emptyDir: переживает crash, не переживает delete pod</li>
+    <li>03 — hostPath: переживает, но привязан к узлу</li>
+  </ul>
+  <p class="note">Теория в theory/01-volumes.md</p>
+</section>
+
+<section class="slide">
+  <h2>PV и PVC: «железо» и «заявка»</h2>
+  <div class="flow">
+    <div class="box purple">PV<br><small>1 ГиБ, RWO — создал админ</small></div><span class="arrow">←</span>
+    <div class="box yellow">Bound</div><span class="arrow">←</span>
+    <div class="box green">PVC<br><small>«нужно 1 ГиБ, RWO»</small></div><span class="arrow">←</span>
+    <div class="box">Pod</div>
+  </div>
+  <ul>
+    <li><span class="hl">PersistentVolume</span> — кусок хранилища в кластере (без namespace)</li>
+    <li><span class="hl">PersistentVolumeClaim</span> — заявка разработчика (в namespace)</li>
+    <li>кластер связывает их по размеру и режиму доступа → статус <code>Bound</code></li>
+  </ul>
+  <p class="note">Под монтирует PVC, а не PV: разработчик не знает, где физически диск.</p>
+</section>
+
+<section class="slide">
+  <h2>Reclaim policy: судьба данных после удаления PVC</h2>
+  <table>
+    <tr><th>Policy</th><th>PVC удалили →</th><th>Для чего</th></tr>
+    <tr><td><span class="ok">Retain</span></td><td>PV → Released, данные на месте, PV «заморожен»</td><td>ценные данные</td></tr>
+    <tr><td><span class="bad">Delete</span></td><td>PV и данные удаляются</td><td>облачные диски (платные!)</td></tr>
+  </table>
+  <pre>$ kubectl get pv
+NAME      STATUS     CLAIM            REASON
+calc-pv   Released   demo/data-pvc              <span class="c"># данные живы, но привязать нельзя</span></pre>
+  <p class="note">Released-PV не подхватывается новым PVC — защита от чужих данных.</p>
+</section>
+
+<section class="slide">
+  <h2>StorageClass: диски по требованию</h2>
+  <div class="flow">
+    <div class="box green">PVC<br><small>«1 ГиБ»</small></div><span class="arrow">→</span>
+    <div class="box purple">StorageClass standard<br><small>provisioner</small></div><span class="arrow">→</span>
+    <div class="box">PV создан сам<br><small>Bound</small></div>
+  </div>
+  <ul>
+    <li>PV руками больше не нужен — provisioner создаёт под каждую заявку</li>
+    <li>класс <code>standard (default)</code> в minikube — смотрите <code>kubectl get sc</code></li>
+    <li>несуществующий класс → PVC в Pending <span class="bad">навсегда</span></li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Access modes</h2>
+  <table>
+    <tr><th>Режим</th><th>Смысл</th></tr>
+    <tr><td>RWO</td><td>чтение-запись, один <span class="hl">узел</span> (не под!)</td></tr>
+    <tr><td>ROX</td><td>чтение, много узлов</td></tr>
+    <tr><td>RWX</td><td>чтение-запись, много узлов (NFS, CephFS...)</td></tr>
+  </table>
+  <ul>
+    <li>два пода на одном узле делят RWO-том — законно</li>
+    <li>один диск на два узла — <span class="bad">Multi-Attach error</span> в облаках</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Практика 2: PV/PVC/StorageClass</h2>
+  <ul>
+    <li>04 — PV + PVC руками: кто кого заказывает</li>
+    <li>05 — Retain: данные переживают удаление PVC</li>
+    <li>06 — StorageClass: PV создаётся сам</li>
+    <li>07 — RWO: два пода на одном томе (ловушка)</li>
+  </ul>
+  <p class="note">Теория в theory/02-pv-pvc.md и theory/03-storageclass.md</p>
+</section>
+
+<section class="slide">
+  <h2>Почему Deployment не подходит для stateful</h2>
+  <div class="flow">
+    <div class="box red">имена случайны<br><small>calc-app-7d9f-x2v1a</small></div>
+    <div class="box red">один том на всех<br><small>3 писателя в 1 файл</small></div>
+    <div class="box red">порядок случаен<br><small>кто лидер?</small></div>
+  </div>
+  <p>БД, Kafka, Elastic требуют обратного:</p>
+  <ul>
+    <li><span class="hl">стабильное имя</span> — реплики адресуют друг друга</li>
+    <li><span class="hl">свой диск</span> у каждого инстанса</li>
+    <li><span class="hl">порядок</span> старта (кворум, лидер)</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>StatefulSet</h2>
+  <pre><span class="k">kind:</span> StatefulSet
+<span class="k">spec:</span>
+  <span class="k">serviceName:</span> calc-headless   <span class="c"># headless Service обязателен</span>
+  <span class="k">replicas:</span> 3
+  <span class="k">volumeClaimTemplates:</span>        <span class="c"># шаблон PVC — каждому свой диск</span>
+  - <span class="k">metadata:</span> { <span class="k">name:</span> data }
+    <span class="k">spec:</span> { <span class="k">accessModes:</span> [RWO], <span class="k">resources:</span> { <span class="k">requests:</span> { <span class="k">storage:</span> 100Mi } } }</pre>
+  <div class="flow">
+    <div class="box green">calc-0<br><small>data-calc-0</small></div><span class="arrow">→</span>
+    <div class="box green">calc-1<br><small>data-calc-1</small></div><span class="arrow">→</span>
+    <div class="box green">calc-2<br><small>data-calc-2</small></div>
+  </div>
+  <p class="note">Старт — строго по очереди. Имя, диск и DNS-адрес переезжают вместе с подом.</p>
+</section>
+
+<section class="slide">
+  <h2>Headless Service и DNS</h2>
+  <pre><span class="k">spec:</span>
+  <span class="k">clusterIP:</span> None     <span class="c"># сервис без единого IP</span></pre>
+  <p>DNS-запись каждого пода указывает прямо на него:</p>
+  <pre>calc-0.calc-headless.demo.svc.cluster.local  →  10.244.0.15
+calc-1.calc-headless.demo.svc.cluster.local  →  10.244.0.16</pre>
+  <p class="note">Обычный Service балансирует «на любого», headless позволяет адресовать «именно этого» — реплики БД.</p>
+</section>
+
+<section class="slide">
+  <h2>Данные переживают всё</h2>
+  <div class="flow">
+    <div class="box">kubectl delete pod calc-1</div><span class="arrow">→</span>
+    <div class="box green">calc-1 возвращается<br><small>то же имя</small></div><span class="arrow">→</span>
+    <div class="box green">тот же PVC data-calc-1<br><small>те же данные</small></div>
+  </div>
+  <div class="flow">
+    <div class="box">kubectl delete statefulset calc</div><span class="arrow">→</span>
+    <div class="box yellow">поды удалены<br><small>но PVC остались!</small></div>
+  </div>
+  <p class="note">Удаление StatefulSet не удаляет PVC — защита от случайной потери данных. Чистить руками.</p>
+</section>
+
+<section class="slide">
+  <h2>Практика 3: StatefulSet</h2>
+  <ul>
+    <li>08 — три проблемы Deployment для stateful (на опыте)</li>
+    <li>09 — StatefulSet: свои диски, старт по очереди</li>
+    <li>10 — имя, DNS, данные переживают пересоздание</li>
+    <li>11 — инцидент: «данные пропали»</li>
+    <li>12 — челлендж: надёжный калькулятор с нуля</li>
+  </ul>
+  <p class="note">Теория в theory/04-statefulset.md</p>
+</section>
+
+<section class="slide">
+  <h2>Инцидент: методика</h2>
+  <div class="flow">
+    <div class="box">PVC<br><small>Bound? describe pvc</small></div><span class="arrow">→</span>
+    <div class="box">Pod<br><small>Running? Events</small></div><span class="arrow">→</span>
+    <div class="box">Данные<br><small>переживают delete pod?</small></div>
+  </div>
+  <ul>
+    <li>три уровня поломок: <span class="hl">заявка</span> (класс/режим), <span class="hl">объект</span> (selector/serviceName), <span class="hl">монтирование</span> (mountPath мимо)</li>
+    <li>PVC в Pending — читайте <code>describe pvc</code>, а не пересоздавайте поды</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Типовые ошибки блока</h2>
+  <table>
+    <tr><th>Симптом</th><th>Причина</th></tr>
+    <tr><td>PVC Pending навсегда</td><td>несуществующий storageClassName / нет подходящего PV</td></tr>
+    <tr><td>под Pending, ждёт том</td><td>PVC не Bound — смотреть describe pvc</td></tr>
+    <tr><td>«данные пропали» при Bound PVC</td><td>mountPath мимо каталога, куда пишет приложение</td></tr>
+    <tr><td>DNS пода не резолвится</td><td>selector headless-сервиса ≠ метки подов</td></tr>
+    <tr><td>Multi-Attach error (облако)</td><td>RWO-диск на двух узлах</td></tr>
+    <tr><td>PV не привязывается заново</td><td>Released + claimRef — очистить руками</td></tr>
+  </table>
+</section>
+
+<section class="slide">
+  <h2>Итоги</h2>
+  <ul>
+    <li>emptyDir — жизнь пода; hostPath — жизнь узла; PVC — независимая жизнь</li>
+    <li>PVC заказывает, PV (или provisioner) выполняет</li>
+    <li>Retain — данные переживают заявку; Delete — умирают вместе</li>
+    <li>RWO — про узел, а не про под</li>
+    <li>StatefulSet = стабильное имя + свой диск + порядок</li>
+    <li>PVC переживают StatefulSet — данные в безопасности</li>
+  </ul>
+  <p class="note">Дальше — блок 5: безопасность (RBAC, NetworkPolicy). Вопросы?</p>
+</section>
+
+<div id="counter"></div>
+<div id="hint">← → — навигация</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let cur = 0;
+  const counter = document.getElementById('counter');
+  function show(i) {
+    cur = Math.max(0, Math.min(i, slides.length - 1));
+    slides.forEach((s, n) => s.classList.toggle('active', n === cur));
+    counter.textContent = (cur + 1) + ' / ' + slides.length;
+    location.hash = cur;
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) show(cur + 1);
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) show(cur - 1);
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  document.addEventListener('click', () => show(cur + 1));
+  show(parseInt(location.hash.slice(1)) || 0);
+</script>
+</body>
+</html>
