@@ -9,15 +9,15 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 
 metadata:
-  name: <ВПИШИТЕ имя pvc>         # data-dynamic
+  name: data-dynamic         # data-dynamic
   namespace: demo
 
 spec:
   accessModes:
-    - <ВПИШИТЕ режим>             # ReadWriteOnce
+    - ReadWriteOnce             # ReadWriteOnce
   resources:
     requests:
-      storage: <ВПИШИТЕ размер>   # 100Mi
+      storage: 100Mi   # 100Mi
 
 # ------------------------------------------------------------
 #   kubectl apply -f pvc-dynamic.yaml

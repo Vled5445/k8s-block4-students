@@ -10,12 +10,12 @@ apiVersion: apps/v1
 kind: StatefulSet
 
 metadata:
-  name: <ВПИШИТЕ имя>             # calc — имена подов будут calc-0, calc-1...
+  name: calc             # calc — имена подов будут calc-0, calc-1...
   namespace: demo
 
 spec:
-  serviceName: <ВПИШИТЕ>          # calc-headless — headless Service из задания 9
-  replicas: <ВПИШИТЕ>             # 3
+  serviceName: calc-headless          # calc-headless — headless Service из задания 9
+  replicas: 3             # 3
   selector:
     matchLabels:
       app: calc
@@ -26,23 +26,23 @@ spec:
     spec:
       containers:
         - name: calc-app
-          image: <ВПИШИТЕ образ>          # calc-app:v4
+          image: calc-app:v4          # calc-app:v4
           imagePullPolicy: Never
           ports:
             - containerPort: 5000
           volumeMounts:
             - name: data
-              mountPath: <ВПИШИТЕ путь>   # /data
+              mountPath: /data   # /data
 
   volumeClaimTemplates:
     - metadata:
-        name: <ВПИШИТЕ имя тома>          # data — как в volumeMounts
+        name: data          # data — как в volumeMounts
       spec:
         accessModes:
           - ReadWriteOnce
         resources:
           requests:
-            storage: <ВПИШИТЕ размер>     # 100Mi
+            storage: 100Mi     # 100Mi
 
 # ------------------------------------------------------------
 #   kubectl apply -f statefulset.yaml

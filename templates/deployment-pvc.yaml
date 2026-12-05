@@ -35,7 +35,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: <ВПИШИТЕ имя pvc>    # data-pvc
+            claimName: data-pvc    # data-pvc
 
 # ------------------------------------------------------------
 #   kubectl apply -f deployment-pvc.yaml

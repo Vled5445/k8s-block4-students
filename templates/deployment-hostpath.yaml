@@ -34,8 +34,8 @@ spec:
       volumes:
         - name: data
           hostPath:
-            path: <ВПИШИТЕ путь на узле>    # /mnt/data
-            type: <ВПИШИТЕ тип>             # DirectoryOrCreate
+            path: /mnt/data    # /mnt/data
+            type: DirectoryOrCreate             # DirectoryOrCreate
 
 # ------------------------------------------------------------
 #   kubectl apply -f deployment-hostpath.yaml

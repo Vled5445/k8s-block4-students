@@ -10,16 +10,17 @@ apiVersion: v1
 kind: PersistentVolume
 
 metadata:
-  name: <ВПИШИТЕ имя pv>          # calc-pv
+  name: calc-pv          # calc-pv
 
 spec:
+  storageClassName: ""
   capacity:
-    storage: <ВПИШИТЕ размер>     # 1Gi
+    storage: 1Gi     # 1Gi
   accessModes:
-    - <ВПИШИТЕ режим>             # ReadWriteOnce
-  persistentVolumeReclaimPolicy: <ВПИШИТЕ политика>   # Retain
+    - ReadWriteOnce             # ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain   # Retain
   hostPath:
-    path: <ВПИШИТЕ путь на узле>  # /mnt/pv-data
+    path: /mnt/pv-data  # /mnt/pv-data
 
 # ------------------------------------------------------------
 #   kubectl apply -f pv.yaml

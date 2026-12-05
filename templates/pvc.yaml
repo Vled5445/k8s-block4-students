@@ -9,15 +9,17 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 
 metadata:
-  name: <ВПИШИТЕ имя pvc>         # data-pvc
+  name: data-pvc         # data-pvc
   namespace: demo
 
 spec:
+  storageClassName: ""
+  volumeName: calc-pv
   accessModes:
-    - <ВПИШИТЕ режим>             # ReadWriteOnce — как у PV
+    - ReadWriteOnce             # ReadWriteOnce — как у PV
   resources:
     requests:
-      storage: <ВПИШИТЕ размер>   # 1Gi — не больше, чем есть у PV
+      storage: 1Gi   # 1Gi — не больше, чем есть у PV
 
 # ------------------------------------------------------------
 #   kubectl apply -f pvc.yaml

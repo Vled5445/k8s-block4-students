@@ -29,10 +29,10 @@ spec:
           ports:
             - containerPort: 5000
           volumeMounts:
-            - name: <ВПИШИТЕ имя тома>      # data
-              mountPath: <ВПИШИТЕ путь>     # /data
+            - name: data      # data
+              mountPath: /data     # /data
       volumes:
-        - name: <ВПИШИТЕ имя тома>          # то же, что выше: data
+        - name: data          # то же, что выше: data
           # раскомментируйте тип тома (пустой каталог на время жизни пода):
           # emptyDir: {}
 
