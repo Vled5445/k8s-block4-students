@@ -47,7 +47,7 @@ Deployment даёт взаимозаменяемые Pod со случайным
 
 ---
 
-## Манифесты и результаты проверок
+## Приложение: манифесты и выводы команд
 
 <a id="file-0"></a>
 
@@ -434,16 +434,11 @@ spec:
 ### solution/incident/01-service.yaml
 
 ```
-# Инцидент, часть 1 из 2. Headless Service.
-# В стеке ТРИ поломки. Не читайте файлы до диагностики через kubectl!
-
 apiVersion: v1
 kind: Service
-
 metadata:
   name: calc-headless
   namespace: lab-vlad-4-incident
-
 spec:
   clusterIP: None
   selector:
@@ -459,17 +454,11 @@ spec:
 ### solution/incident/02-statefulset.yaml
 
 ```
-# Инцидент, часть 2 из 2. StatefulSet.
-# В стеке ТРИ поломки (заявка / объект / монтирование).
-# Не читайте файл до диагностики через kubectl!
-
 apiVersion: apps/v1
 kind: StatefulSet
-
 metadata:
   name: calc
   namespace: lab-vlad-4-incident
-
 spec:
   serviceName: calc-headless
   replicas: 2
@@ -490,7 +479,6 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/data
-
   volumeClaimTemplates:
     - metadata:
         name: data
