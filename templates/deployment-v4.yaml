@@ -1,17 +1,8 @@
-# ============================================================
-# Шаблон к заданию 1. Deployment v4 — без тома
-# ------------------------------------------------------------
-# Приложение пишет историю в /data/history.log. Без тома этот
-# путь — просто каталог внутри контейнера: умрёт вместе с ним.
-# ============================================================
-
 apiVersion: apps/v1
 kind: Deployment
-
 metadata:
   name: calc-app
-  namespace: demo        # demo
-
+  namespace: demo
 spec:
   replicas: 1
   selector:
@@ -24,15 +15,7 @@ spec:
     spec:
       containers:
         - name: calc-app
-          image: calc-app:v4        # calc-app:v4
-          imagePullPolicy: Never        # локальный образ
+          image: calc-app:v4
+          imagePullPolicy: Never
           ports:
-            - containerPort: 5000   # 5000
-
-# ------------------------------------------------------------
-# После заполнения:
-#   kubectl apply -f deployment-v4.yaml
-#   kubectl port-forward deployment/calc-app 5000:5000 -n demo &
-#   curl "http://localhost:5000/calc?op=add&a=2&b=2"
-#   curl http://localhost:5000/stats
-# ------------------------------------------------------------
+            - containerPort: 5000
